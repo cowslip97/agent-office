@@ -1,0 +1,6 @@
+{
+  "name": "agent-office",
+  "version": "0.1.0",
+  "description": "Agent office: context meter above the prompt, sub-agent house and router",
+  "types": "./types/index.d.ts"
+}
