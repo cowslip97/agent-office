@@ -25,9 +25,11 @@ const COLOR: Record<Mood, Paint> = {
 const SHIRT: Record<string, string> = { CTX: '#3B6FD8', '5H': '#1F9E9A', '7D': '#8957E5', TOK: '#5A5F73' }
 const TOKEN_SIGN: Paint = { fill: '#8957E5', ink: '#FFFFFF' }
 
-// Đơn vị gốc: 1 con ≈ 50×68. Dải giãn hết bề ngang khung prompt (SVG rộng 100%).
-const SLOT = 54
-const BAR_Y = 69 // ngay dưới chân, sát mép khung chat
+// Đơn vị gốc: 1 con ≈ 50×68, vẽ thu MASCOT (3/4). Dải giãn hết bề ngang khung prompt.
+const MASCOT = 0.75
+const TOP = 3 // chừa trên đầu cho bảng giơ lên
+const SLOT = 54 * MASCOT
+const BAR_Y = TOP + Math.round(68 * MASCOT) + 1 // ngay dưới chân, sát mép khung chat
 const BAR_H = 7
 const WRITER_W = 62 // con thư ký TOK ghim góc phải
 const H = BAR_Y + BAR_H // không chừa lề
@@ -62,17 +64,26 @@ const faces: Record<Mood, string> = {
     `<path d="M19 43 q2 -2 4 0 t4 0 t4 0" stroke="${INK}" stroke-width="1.6" fill="none" stroke-linecap="round"/>` +
     `<g fill="#FFD33D"><path transform="translate(5 29)" d="${STAR}">${loop('opacity', '1;0.2;1', '0.8s')}</path>` +
     `<path transform="translate(46 31) scale(0.8)" d="${STAR}">${loop('opacity', '0.2;1;0.2', '0.8s')}</path></g>`,
+  // khóc: mắt nhắm >< , miệng mở gào, 2 dòng nước mắt chảy liên tục xuống áo + giọt rơi
   cry:
-    `<path d="M16 34 l6 2.5 M34 34 l-6 2.5" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>` +
-    `<path d="M21 44 q4 -4 8 0" stroke="${INK}" stroke-width="1.8" fill="none" stroke-linecap="round"/>` +
-    `<ellipse cx="18" cy="40" rx="1.6" ry="2.4" fill="#58A6FF">${loop('cy', '39;47', '1s')}${loop('opacity', '1;0', '1s')}</ellipse>` +
-    `<ellipse cx="32" cy="40" rx="1.6" ry="2.4" fill="#58A6FF">${loop('cy', '39;47', '1s', 'begin="0.5s"')}${loop('opacity', '1;0', '1s', 'begin="0.5s"')}</ellipse>`,
+    `<path d="M15.5 32 l5 2.5 l-5 2.5 M34.5 32 l-5 2.5 l5 2.5" stroke="${INK}" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<ellipse cx="25" cy="42.5" rx="3.4" ry="2.4" fill="${INK}">${loop('ry', '2;3.2;2', '0.5s')}</ellipse>` +
+    `<g stroke="#58A6FF" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-dasharray="3 2" opacity="0.95">` +
+    `<path d="M16.5 37.5 Q14.5 43 15.5 49">${loop('stroke-dashoffset', '0;-10', '0.5s')}</path>` +
+    `<path d="M33.5 37.5 Q35.5 43 34.5 49">${loop('stroke-dashoffset', '0;-10', '0.5s')}</path></g>` +
+    `<ellipse cx="15.5" cy="50" rx="1.5" ry="2.1" fill="#58A6FF">${loop('cy', '50;66', '0.8s')}${loop('opacity', '1;0', '0.8s')}</ellipse>` +
+    `<ellipse cx="34.5" cy="50" rx="1.5" ry="2.1" fill="#58A6FF">${loop('cy', '50;66', '0.8s', 'begin="0.4s"')}${loop('opacity', '1;0', '0.8s', 'begin="0.4s"')}</ellipse>`,
 }
 
 const motion: Record<Mood, string> = {
   happy: `<animateTransform attributeName="transform" type="translate" values="0 0;0 -2;0 0" dur="1.2s" repeatCount="indefinite"/>`,
   dizzy: `<animateTransform attributeName="transform" type="rotate" values="-6 25 45;6 25 45;-6 25 45" dur="0.9s" repeatCount="indefinite"/>`,
   cry: `<animateTransform attributeName="transform" type="translate" values="0 0;0.8 0;-0.8 0;0 0" dur="0.4s" repeatCount="indefinite"/>`,
+}
+
+// Bảng: khóc thì giơ lên giơ xuống liên tục
+const signMotion: Partial<Record<Mood, string>> = {
+  cry: `<animateTransform attributeName="transform" type="translate" values="0 0;0 -4;0 0" dur="0.6s" repeatCount="indefinite"/>`,
 }
 
 // Thân claude cam mặc áo in tên chỉ số + 4 chân
@@ -87,14 +98,15 @@ const body = (shirt: string) =>
 // Con claude mặc áo, giơ bảng ghi số trên đầu
 const holder = (shirt: string, text: string, mood: Mood, sign: Paint, anim = motion[mood]) =>
   `<g>${anim}` +
+  `<g>${signMotion[mood] ?? ''}` +
   `<path d="M11 40 L13 20 M39 40 L37 20" stroke="${ORANGE}" stroke-width="3" stroke-linecap="round"/>` +
   `<rect x="2" y="2" width="46" height="19" rx="5" fill="${sign.fill}"/>` +
-  `<text x="25" y="15.5" ${FONT} font-size="11" fill="${sign.ink}">${text}</text>` +
+  `<text x="25" y="15.5" ${FONT} font-size="11" fill="${sign.ink}">${text}</text></g>` +
   body(shirt) +
   faces[mood] +
   `</g>`
 
-const place = (x: number, inner: string) => `<g transform="translate(${x.toFixed(1)} 0)">${inner}</g>`
+const place = (x: number, inner: string) => `<g transform="translate(${x.toFixed(1)} ${TOP}) scale(${MASCOT})">${inner}</g>`
 
 // Con claude thư ký: đang làm thì ngồi viết, xong thì giơ bảng số token
 const writer = (isWorking: boolean, tokens: string) => {
@@ -160,7 +172,7 @@ const writerSvg = (m: Meter, isWorking: boolean) => {
   // con TOK đứng riêng, không đứng trên thanh
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${TOK_ZONE} ${H}" width="${TOK_ZONE}" height="${H}">` +
-    `<g transform="translate(${(TOK_ZONE - WRITER_W) / 2} 0)">${writer(isWorking, tokens)}</g>` +
+    place((TOK_ZONE - WRITER_W * MASCOT) / 2, writer(isWorking, tokens)) +
     `</svg>`
   )
 }
