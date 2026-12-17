@@ -48,6 +48,18 @@ const toMeter = (c: SessionContextUsage, limits: SessionRateLimit[]): Meter => (
   limits: limits.map(l => ({ kind: l.kind, percentUsed: l.percentUsed })),
 })
 
+// % context GIỐNG panel /context: chia cho cửa sổ thực dùng (rawMaxTokens — có thể nhỏ hơn cửa sổ model,
+// vd 707.9K thay vì 1M), không phải context_window_size. 'summary' tính tại máy, không gửi request.
+const measure = async ($: EngineInterface, c: SessionContextUsage, limits: SessionRateLimit[]): Promise<Meter> => {
+  const m = toMeter(c, limits)
+  const b = await $.session
+    .usage({ breakdown: 'summary' })
+    .then(u => u.context.breakdown)
+    .catch(() => undefined)
+  if (!b || !(b.rawMaxTokens > 0)) return m
+  return { ...m, tokens: b.totalTokens, window: b.rawMaxTokens, percent: Math.round(b.percentage) }
+}
+
 const loop = (attr: string, values: string, dur: string, extra = '') =>
   `<animate attributeName="${attr}" values="${values}" dur="${dur}" repeatCount="indefinite" ${extra}/>`
 
@@ -254,7 +266,8 @@ export const register: Register = on => {
     await $.command.register({ name: 'agent-office', description: 'Open the Agent office pane (sub-agents, tokens, cost)' }).catch(() => undefined)
     void $.ui.open({ id: HOUSE_PANE, title: 'Agent office', placement: 'widget' }).catch(() => undefined)
     const u = await $.session.usage()
-    await update($, meter, () => toMeter(u.context, u.rateLimits))
+    const first = await measure($, u.context, u.rateLimits)
+    await update($, meter, () => first)
     await syncResidents($)
     // trạng thái sub-agent (token, xong/chưa) đổi liên tục: dò lại mỗi 2 giây
     $.clock.every(2000, () => {
@@ -264,7 +277,7 @@ export const register: Register = on => {
   })
 
   on('session.measure', async ($, e, next) => {
-    const m = toMeter(e.context, e.rateLimits)
+    const m = await measure($, e.context, e.rateLimits)
     await update($, meter, () => m)
 
     const p = m.percent ?? 0
@@ -319,7 +332,7 @@ export const register: Register = on => {
     if (m === null) {
       // chưa có session.measure (vừa mở / vừa reload): đọc thẳng
       const u = await $.session.usage()
-      m = toMeter(u.context, u.rateLimits)
+      m = await measure($, u.context, u.rateLimits)
     }
 
     const ui = $.ui.resolve(e)

@@ -124,3 +124,13 @@ test('widget in the side column draws the full office; in the chat corner only t
   expect(JSON.stringify(await corner.drawn())).not.toContain('Agents')
   await corner.unmount()
 })
+
+test('context % matches /context: measured against the compaction window, not the model window', async ($, on) => {
+  on('session.usage', (_, e) =>
+    ((e as { breakdown?: string }).breakdown
+      ? { value: { startedAt: 0, rateLimits: [], context: { tokens: 556_600, window: 1_000_000, percent: 56, breakdown: { totalTokens: 556_600, rawMaxTokens: 707_900, maxTokens: 707_900, percentage: 78.6 } } } }
+      : { value: { startedAt: 0, rateLimits: [], context: { tokens: 556_600, window: 1_000_000, percent: 56 } } }) as never)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal', props: props(false) })
+  expect(await ui.find({ type: 'Text', text: /Context 79%/ })).toBeDefined()
+  await ui.unmount()
+})
