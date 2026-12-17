@@ -11,8 +11,11 @@ export type Resident = { id: string; no: number; isWorking: boolean; tokens: num
 /** Sổ theo dõi từng sub-agent (đếm tool, tool cuối, lúc xong) — engine không cho sẵn */
 export type AgentLog = Record<string, { tools: number; lastTool: string; endedAt?: number }>
 
+/** Lượt chat: context lúc gửi prompt, và số token lượt vừa xong đã thêm vào context */
+export type TurnTokens = { before: number | null; delta: number | null }
+
 declare module 'claude-code' {
   interface PluginState {
-    'agent-office': { meter: Meter | null; warned: boolean; residents: Resident[]; agentLog: AgentLog; tick: number }
+    'agent-office': { meter: Meter | null; warned: boolean; residents: Resident[]; agentLog: AgentLog; tick: number; turn: TurnTokens }
   }
 }

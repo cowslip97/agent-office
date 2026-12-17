@@ -27,7 +27,7 @@ test('desktop: claudes wear CTX/5H/7D shirts and hold % signs in mood colors', a
   expect(svg).toContain('#3FB950') // ctx vui: xanh
   expect(svg).toContain('#E3B341') // 5h hoa mắt: vàng
   expect(svg).toContain('#F85149') // 7d khóc: đỏ
-  expect(svg).toContain('>90.0k<') // thư ký giơ bảng token khi rảnh
+  expect(svg).toContain('>—<') // TOK: chưa có lượt chat nào thì chưa có số
   await ui.unmount()
 })
 
@@ -79,7 +79,7 @@ test('band stretches across the prompt, TOK pinned right, no house in the band',
   const svgs = (await ui.findAll({ type: 'Svg' })) as unknown as { props: { source: string; width: number } }[]
   expect(svgs).toHaveLength(2)
   expect(svgs[0]!.props.width).toBe(100 * 7.6 - 130) // thanh giãn theo bề ngang khung, dừng trước vùng con TOK
-  expect(svgs[1]!.props.source).toContain('>90.0k<') // thư ký TOK là hình bên phải
+  expect(svgs[1]!.props.source).toContain('>TOK<') // thư ký TOK là hình bên phải
   expect(svg).not.toContain('WORK ')
   await ui.unmount()
 })

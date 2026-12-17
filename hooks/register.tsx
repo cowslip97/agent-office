@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { AgentInfo, EngineInterface, Register, SessionContextUsage, SessionRateLimit } from 'claude-code'
 
-import type { AgentLog, Meter, Resident } from '../types'
+import type { AgentLog, Meter, Resident, TurnTokens } from '../types'
 import { HOUSE_H, HOUSE_W, houseSvg } from './house'
 import { officeView, toCards } from './office'
 import { isActive, MAX_AGENTS, route } from './router'
@@ -11,6 +11,7 @@ const warned = atom({ plugin: 'agent-office', key: 'warned' } as const, false)
 const residents = atom({ plugin: 'agent-office', key: 'residents' } as const, [] as Resident[])
 const agentLog = atom({ plugin: 'agent-office', key: 'agentLog' } as const, {} as AgentLog)
 const tick = atom({ plugin: 'agent-office', key: 'tick' } as const, 0)
+const turn = atom({ plugin: 'agent-office', key: 'turn' } as const, { before: null, delta: null } as TurnTokens)
 
 // 0–60 vui · 60–75 hoa mắt · >75 khóc
 type Mood = 'happy' | 'dizzy' | 'cry'
@@ -179,8 +180,9 @@ const crewSvg = (m: Meter, width: number) => {
   )
 }
 
-const writerSvg = (m: Meter, isWorking: boolean) => {
-  const tokens = m.tokens === null ? '—' : k(m.tokens)
+// Con TOK: số token LƯỢT CHAT VỪA RỒI thêm vào context (không phải tổng context — cái đó đã ở bảng CTX)
+const writerSvg = (delta: number | null, isWorking: boolean) => {
+  const tokens = delta === null ? '—' : `+${k(delta)}`
   // con TOK đứng riêng, không đứng trên thanh
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${TOK_ZONE} ${H}" width="${TOK_ZONE}" height="${H}">` +
@@ -276,8 +278,27 @@ export const register: Register = on => {
     return result
   })
 
+  // Ghi context lúc gửi prompt để cuối lượt tính được lượt này tốn bao nhiêu
+  on('prompt.submit', async ($, e, next) => {
+    let before = (await read($, meter))?.tokens ?? null
+    if (before === null) {
+      // vừa mở / vừa reload chưa có lần đo nào: đọc thẳng
+      const u = await $.session.usage().catch(() => undefined)
+      if (u) before = (await measure($, u.context, u.rateLimits)).tokens
+    }
+    await update($, turn, t => ({ delta: t?.delta ?? null, before }))
+    return next(e)
+  })
+
   on('session.measure', async ($, e, next) => {
     const m = await measure($, e.context, e.rateLimits)
+    const t = await read($, turn)
+    if (t?.before !== null && t?.before !== undefined && m.tokens !== null) {
+      // measure còn bắn GIỮA lượt (5H/7D nhích 1 điểm) → giữ mốc tới prompt sau, lần đo cuối lượt mới là số đủ.
+      // compact làm context giảm → không tính âm
+      const delta = Math.max(0, m.tokens - t.before)
+      await update($, turn, t0 => ({ before: t0?.before ?? null, delta }))
+    }
     await update($, meter, () => m)
 
     const p = m.percent ?? 0
@@ -349,7 +370,7 @@ export const register: Register = on => {
       return (
         <Box flexDirection="row" justifyContent="space-between" alignItems="flex-end" width="100%">
           <Svg source={crewSvg(m, crewW)} alt={alt} width={crewW} height={H} />
-          <Svg source={writerSvg(m, e.props.isWorking)} alt="Main session tokens" width={TOK_ZONE} height={H} />
+          <Svg source={writerSvg((await read($, turn))?.delta ?? null, e.props.isWorking)} alt="Tokens added by the last turn" width={TOK_ZONE} height={H} />
         </Box>
       )
     }
